@@ -1,7 +1,60 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import App from './App';
+import { TransferForm } from './components/TransferForm';
 
 describe('App', () => {
+  it('formats the amount as DD,DD while typing', async () => {
+    const user = userEvent.setup();
+    render(
+      <TransferForm
+        accounts={[
+          { id: 1, ownerName: 'Alice', balanceCents: 100000 },
+          { id: 2, ownerName: 'Bob', balanceCents: 50000 },
+        ]}
+        onTransferSuccess={async () => {}}
+      />,
+    );
+
+    await user.type(screen.getByLabelText('Valor'), '1050');
+
+    expect(screen.getByLabelText('Valor')).toHaveValue('10,50');
+  });
+
+  it('converts a period decimal separator to a comma', () => {
+    render(
+      <TransferForm
+        accounts={[
+          { id: 1, ownerName: 'Alice', balanceCents: 100000 },
+          { id: 2, ownerName: 'Bob', balanceCents: 50000 },
+        ]}
+        onTransferSuccess={async () => {}}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Valor'), { target: { value: '100.00' } });
+
+    expect(screen.getByLabelText('Valor')).toHaveValue('100,00');
+  });
+
+  it('shows a default option in both account selects', () => {
+    render(
+      <TransferForm
+        accounts={[
+          { id: 1, ownerName: 'Alice', balanceCents: 100000 },
+          { id: 2, ownerName: 'Bob', balanceCents: 50000 },
+        ]}
+        onTransferSuccess={async () => {}}
+      />,
+    );
+
+    for (const label of ['Conta de origem', 'Conta de destino']) {
+      const select = screen.getByRole('combobox', { name: label });
+      expect(select).toHaveValue('');
+      expect(screen.getAllByRole('option', { name: 'Selecione uma conta' })).toHaveLength(2);
+    }
+  });
+
   it('renderiza o título e as seções', () => {
     render(<App />);
 

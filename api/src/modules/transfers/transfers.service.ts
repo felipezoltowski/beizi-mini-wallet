@@ -20,7 +20,7 @@ export function listAccounts(db: Db): Account[] {
 export function createTransfer(
   db: Db,
   input: CreateTransferInput,
-  _idempotencyKey: string,
+  idempotencyKey: string,
 ): { transfer: Transfer; replayed: boolean } {
   // TODO(SPEC §5, RN-01..RN-07): validar regras, executar tudo em UMA transação
   // (débito + crédito + registro) e tratar a idempotência.
@@ -40,12 +40,12 @@ export function createTransfer(
     )
   }
 
-  if(_idempotencyKey.trim().length === 0){
+  if(idempotencyKey.trim().length === 0){
     throw new AppError(400, 'VALIDATION_ERROR', 'Idempotency-Key is required');
   }
 
   const runTransfer = db.transaction((): { transfer: Transfer; replayed: boolean } => {
-    // 1. Look up _idempotencyKey inside the transaction.
+    // 1. Look up idempotencyKey inside the transaction.
       const transfer = db.prepare(`
       SELECT 
         id,
@@ -56,7 +56,7 @@ export function createTransfer(
         created_at as createdAt
         FROM transfers 
         WHERE idempotency_key = ?
-      `).get(_idempotencyKey) as Transfer | undefined;
+      `).get(idempotencyKey) as Transfer | undefined;
     
     // first step, validate idempotency key
     if(transfer){
@@ -136,7 +136,7 @@ export function createTransfer(
     const newTransfer = db.prepare(
       `INSERT INTO
       transfers (id, idempotency_key, from_account_id, to_account_id, amount_cents)
-      VALUES(?, ?, ?, ?)
+      VALUES(?, ?, ?, ?, ?)
       RETURNING
         id,
         from_account_id AS fromAccountId,
@@ -145,9 +145,10 @@ export function createTransfer(
         status,
         created_at AS createdAt` 
     ).get(id,
-         input.fromAccountId,
-         input.toAccountId,
-         input.amountCents,
+          idempotencyKey,
+          input.fromAccountId,
+          input.toAccountId,
+          input.amountCents,
         ) as Transfer;
        
     return { transfer: newTransfer, replayed: false };

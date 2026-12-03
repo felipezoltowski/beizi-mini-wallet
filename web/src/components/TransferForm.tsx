@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import type { Account } from '../types';
 import { ApiError, createTransfer } from '../lib/api';
 import { formatBRL, parseBRLToCents } from '../lib/money';
@@ -12,6 +12,21 @@ interface TransferFormProps{
 
 type FormSubmitHandler = NonNullable<ComponentProps<'form'>['onSubmit']>;
 
+function formatAmountInput(value: string): string {
+  const periodIndex = value.lastIndexOf('.');
+  if (periodIndex >= 0 && !value.includes(',')) {
+    const whole = value.slice(0, periodIndex).replace(/\D/g, '').replace(/^0+(?=\d)/, '') || '0';
+    const fraction = value.slice(periodIndex + 1).replace(/\D/g, '').slice(0, 2).padEnd(2, '0');
+    return `${whole},${fraction}`;
+  }
+
+  const digits = value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  if (!digits) return '';
+
+  const paddedDigits = digits.padStart(3, '0');
+  return `${paddedDigits.slice(0, -2)},${paddedDigits.slice(-2)}`;
+}
+
 export function TransferForm({ accounts, onTransferSuccess }: TransferFormProps) {
 
   const [fromAccountId, setFromAccountId] = useState('');
@@ -20,6 +35,16 @@ export function TransferForm({ accounts, onTransferSuccess }: TransferFormProps)
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const idempotencyKey = useRef<string | null>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
+  const moveAmountCaretToEnd = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!moveAmountCaretToEnd.current) return;
+
+    const input = amountInputRef.current;
+    if (input) input.setSelectionRange(input.value.length, input.value.length);
+    moveAmountCaretToEnd.current = false;
+  }, [amount]);
 
   const handleSubmit: FormSubmitHandler = async (event) => {
     event.preventDefault();
@@ -92,6 +117,7 @@ export function TransferForm({ accounts, onTransferSuccess }: TransferFormProps)
           onChange={(event) => { setFromAccountId(event.currentTarget.value); idempotencyKey.current = null }}
           required
         >
+          <option value="" disabled>Selecione uma conta</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
               {account.ownerName} - {formatBRL(account.balanceCents)}
@@ -106,6 +132,7 @@ export function TransferForm({ accounts, onTransferSuccess }: TransferFormProps)
           onChange={(event) => { setToAccountId(event.currentTarget.value); idempotencyKey.current = null }}
           required
         >
+          <option value="" disabled>Selecione uma conta</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
               {account.ownerName} - {formatBRL(account.balanceCents)}
@@ -116,14 +143,19 @@ export function TransferForm({ accounts, onTransferSuccess }: TransferFormProps)
         <label htmlFor="amount">Valor</label>
         <input
           id="amount"
+          ref={amountInputRef}
           type="text"
           inputMode="decimal"
           value={amount}
-          onChange={(event) => { setAmount(event.currentTarget.value); idempotencyKey.current = null }}
+          onChange={(event) => {
+            moveAmountCaretToEnd.current = true;
+            setAmount(formatAmountInput(event.currentTarget.value));
+            idempotencyKey.current = null;
+          }}
           aria-describedby="amount-hint"
           required
         />
-        <p id="amount-hint">Use o formato 10,50.</p>
+        <p id="amount-hint">Digite os números do valor; a vírgula e os centavos são formatados automaticamente.</p>
 
         {error && <p role="alert">{error}</p>}
 
