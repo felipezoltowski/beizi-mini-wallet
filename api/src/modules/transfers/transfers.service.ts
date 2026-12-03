@@ -8,8 +8,6 @@ export function listAccounts(db: Db): Account[] {
   // TODO(SPEC §6.3): ler as contas do banco (mapear balance_cents -> balanceCents)
   const accounts = db.prepare(`SELECT id, owner_name, balance_cents FROM accounts`).all() as { id: number; owner_name: string; balance_cents: number }[];
 
-  console.log("All accounts:", accounts);
-
   return accounts.map(({id, owner_name, balance_cents}) => (
     {
       id,
@@ -138,17 +136,15 @@ export function createTransfer(
     const newTransfer = db.prepare(
       `INSERT INTO
       transfers (id, idempotency_key, from_account_id, to_account_id, amount_cents)
-      VALUES(?, ?, ?, ?, ?)
+      VALUES(?, ?, ?, ?)
       RETURNING
         id,
-        idempotency_key,
         from_account_id AS fromAccountId,
         to_account_id AS toAccountId,
         amount_cents AS amountCents,
         status,
         created_at AS createdAt` 
     ).get(id,
-         _idempotencyKey,
          input.fromAccountId,
          input.toAccountId,
          input.amountCents,

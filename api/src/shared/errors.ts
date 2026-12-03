@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
+import { ZodError } from 'zod';
 
 // Erro de negócio/validação com status HTTP e código estável (SPEC §6.5).
 export class AppError extends Error {
@@ -19,10 +20,38 @@ export class NotImplementedError extends AppError {
   }
 }
 
+function isMalformedJsonError(err: unknown): boolean {
+  return err instanceof SyntaxError
+    && 'status' in err
+    && err.status === 400
+    && 'type' in err
+    && err.type === 'entity.parse.failed';
+}
+
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
-  // TODO(SPEC §6.5): tratar ZodError (400 VALIDATION_ERROR) e JSON malformado (400)
   if (err instanceof AppError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+    return;
+  }
+
+  if(err instanceof ZodError) {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request',
+        details: err.issues
+      }
+    })
+    return;
+  }
+
+  if (isMalformedJsonError(err)) {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Malformed JSON body',
+      },
+    });
     return;
   }
 

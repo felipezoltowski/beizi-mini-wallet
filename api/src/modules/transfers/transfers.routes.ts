@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import type { Db } from '../../db/connection';
 import { createTransfer, getStatement, listAccounts } from './transfers.service';
+import { createTransferSchema } from './transfers.schema';
+import { AppError } from '../../shared/errors';
 
 export function transfersRouter(db: Db): Router {
   const router = Router();
@@ -14,7 +16,21 @@ export function transfersRouter(db: Db): Router {
   // chamar o service e mapear os status (201, replay, 400, 404, 409, 422).
   router.post('/transfers', (req, res) => {
     const idempotencyKey = req.header('Idempotency-Key') ?? '';
-    const { transfer } = createTransfer(db, req.body, idempotencyKey);
+   
+    const parsed = createTransferSchema.safeParse(req.body);
+
+    if(!parsed.success) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Invalid transfer body',
+        parsed.error.issues
+      )
+    }   
+    const { transfer, replayed } = createTransfer(db, parsed.data, idempotencyKey);
+    if(replayed) {
+      res.setHeader('Idempotent-Replayed','true');
+    }
     res.status(201).json(transfer);
   });
 
